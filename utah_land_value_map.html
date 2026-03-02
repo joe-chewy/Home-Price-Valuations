@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Utah Land Value Map</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        #map { height: 100vh; width: 100%; }
+
+        .info-panel {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            z-index: 1000;
+            background: white;
+            padding: 16px 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+            min-width: 260px;
+            max-width: 320px;
+        }
+        .info-panel h2 {
+            font-size: 16px;
+            margin-bottom: 8px;
+            color: #1a1a2e;
+        }
+        .info-panel .county-name {
+            font-size: 22px;
+            font-weight: 700;
+            color: #16213e;
+            margin-bottom: 4px;
+        }
+        .info-panel .value {
+            font-size: 28px;
+            font-weight: 800;
+            color: #0f3460;
+            margin-bottom: 8px;
+        }
+        .info-panel .details {
+            font-size: 13px;
+            color: #555;
+            line-height: 1.6;
+        }
+        .info-panel .details span {
+            font-weight: 600;
+            color: #333;
+        }
+        .info-panel .hint {
+            font-size: 12px;
+            color: #999;
+            margin-top: 8px;
+            font-style: italic;
+        }
+
+        .title-panel {
+            position: absolute;
+            top: 15px;
+            left: 60px;
+            z-index: 1000;
+            background: white;
+            padding: 12px 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+        }
+        .title-panel h1 {
+            font-size: 20px;
+            color: #1a1a2e;
+            margin: 0;
+        }
+        .title-panel p {
+            font-size: 12px;
+            color: #888;
+            margin: 4px 0 0 0;
+        }
+
+        .legend {
+            position: absolute;
+            bottom: 30px;
+            right: 15px;
+            z-index: 1000;
+            background: white;
+            padding: 14px 18px;
+            border-radius: 10px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+        }
+        .legend h4 {
+            font-size: 13px;
+            margin-bottom: 8px;
+            color: #333;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 4px;
+            font-size: 12px;
+            color: #555;
+        }
+        .legend-color {
+            width: 20px;
+            height: 14px;
+            margin-right: 8px;
+            border-radius: 2px;
+            border: 1px solid rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+
+    <div class="title-panel">
+        <h1>Utah Land & Home Values</h1>
+        <p>Median Home Values by County (Estimated 2025)</p>
+    </div>
+
+    <div class="info-panel" id="info">
+        <h2>County Information</h2>
+        <div class="county-name" id="county-name">--</div>
+        <div class="value" id="county-value">--</div>
+        <div class="details" id="county-details"></div>
+        <div class="hint">Hover over a county for details</div>
+    </div>
+
+    <div class="legend">
+        <h4>Median Home Value</h4>
+        <div class="legend-item"><div class="legend-color" style="background:#08519c"></div> $700K+</div>
+        <div class="legend-item"><div class="legend-color" style="background:#3182bd"></div> $500K - $700K</div>
+        <div class="legend-item"><div class="legend-color" style="background:#6baed6"></div> $400K - $500K</div>
+        <div class="legend-item"><div class="legend-color" style="background:#9ecae1"></div> $350K - $400K</div>
+        <div class="legend-item"><div class="legend-color" style="background:#c6dbef"></div> $275K - $350K</div>
+        <div class="legend-item"><div class="legend-color" style="background:#eff3ff"></div> Under $275K</div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // Utah county data with median home values (estimated 2025)
+        const countyData = {
+            "49001": { name: "Beaver",     value: 265000,  pop: 7200,   landArea: 2590, yoyChange: 3.2 },
+            "49003": { name: "Box Elder",  value: 345000,  pop: 57000,  landArea: 5724, yoyChange: 2.8 },
+            "49005": { name: "Cache",      value: 405000,  pop: 133000, landArea: 1165, yoyChange: 4.1 },
+            "49007": { name: "Carbon",     value: 225000,  pop: 20500,  landArea: 1478, yoyChange: 1.9 },
+            "49009": { name: "Daggett",    value: 205000,  pop: 900,    landArea: 698,  yoyChange: 0.5 },
+            "49011": { name: "Davis",      value: 475000,  pop: 365000, landArea: 304,  yoyChange: 4.5 },
+            "49013": { name: "Duchesne",   value: 275000,  pop: 19500,  landArea: 3238, yoyChange: 2.1 },
+            "49015": { name: "Emery",      value: 205000,  pop: 10000,  landArea: 4462, yoyChange: 1.5 },
+            "49017": { name: "Garfield",   value: 305000,  pop: 5500,   landArea: 5175, yoyChange: 3.8 },
+            "49019": { name: "Grand",      value: 425000,  pop: 10200,  landArea: 3672, yoyChange: 5.2 },
+            "49021": { name: "Iron",       value: 345000,  pop: 61000,  landArea: 3298, yoyChange: 3.5 },
+            "49023": { name: "Juab",       value: 355000,  pop: 12500,  landArea: 3392, yoyChange: 2.9 },
+            "49025": { name: "Kane",       value: 385000,  pop: 8000,   landArea: 3990, yoyChange: 4.0 },
+            "49027": { name: "Millard",    value: 245000,  pop: 13000,  landArea: 6589, yoyChange: 1.8 },
+            "49029": { name: "Morgan",     value: 555000,  pop: 12800,  landArea: 609,  yoyChange: 3.7 },
+            "49031": { name: "Piute",      value: 235000,  pop: 2000,   landArea: 758,  yoyChange: 1.2 },
+            "49033": { name: "Rich",       value: 355000,  pop: 2500,   landArea: 1029, yoyChange: 2.5 },
+            "49035": { name: "Salt Lake",  value: 535000,  pop: 1185000,landArea: 742,  yoyChange: 4.8 },
+            "49037": { name: "San Juan",   value: 255000,  pop: 15500,  landArea: 7821, yoyChange: 2.0 },
+            "49039": { name: "Sanpete",    value: 315000,  pop: 34000,  landArea: 1588, yoyChange: 3.0 },
+            "49041": { name: "Sevier",     value: 285000,  pop: 22000,  landArea: 1911, yoyChange: 2.4 },
+            "49043": { name: "Summit",     value: 920000,  pop: 43000,  landArea: 1872, yoyChange: 5.8 },
+            "49045": { name: "Tooele",     value: 405000,  pop: 78000,  landArea: 6941, yoyChange: 4.3 },
+            "49047": { name: "Uintah",     value: 285000,  pop: 36000,  landArea: 4480, yoyChange: 2.2 },
+            "49049": { name: "Utah",       value: 485000,  pop: 685000, landArea: 2003, yoyChange: 4.6 },
+            "49051": { name: "Wasatch",    value: 655000,  pop: 37000,  landArea: 1177, yoyChange: 5.0 },
+            "49053": { name: "Washington", value: 455000,  pop: 195000, landArea: 2427, yoyChange: 4.2 },
+            "49055": { name: "Wayne",      value: 285000,  pop: 2700,   landArea: 2461, yoyChange: 1.6 },
+            "49057": { name: "Weber",      value: 385000,  pop: 265000, landArea: 576,  yoyChange: 3.9 }
+        };
+
+        // Initialize map centered on Utah
+        const map = L.map('map', {
+            center: [39.5, -111.7],
+            zoom: 7,
+            zoomControl: true,
+            maxBounds: [[36.5, -115], [42.5, -108]],
+            minZoom: 6
+        });
+
+        // Add base tile layer
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+            subdomains: 'abcd',
+            maxZoom: 19
+        }).addTo(map);
+
+        // Color scale function
+        function getColor(value) {
+            return value > 700000 ? '#08519c' :
+                   value > 500000 ? '#3182bd' :
+                   value > 400000 ? '#6baed6' :
+                   value > 350000 ? '#9ecae1' :
+                   value > 275000 ? '#c6dbef' :
+                                    '#eff3ff';
+        }
+
+        function formatCurrency(num) {
+            return '$' + num.toLocaleString();
+        }
+
+        function formatNumber(num) {
+            return num.toLocaleString();
+        }
+
+        // Style function for GeoJSON features
+        function style(feature) {
+            const fips = feature.properties.GEOID || feature.properties.GEO_ID?.slice(-5) || feature.id;
+            const data = countyData[fips];
+            return {
+                fillColor: data ? getColor(data.value) : '#ddd',
+                weight: 2,
+                opacity: 1,
+                color: 'white',
+                dashArray: '',
+                fillOpacity: 0.75
+            };
+        }
+
+        // Interaction functions
+        function highlightFeature(e) {
+            const layer = e.target;
+            layer.setStyle({
+                weight: 3,
+                color: '#333',
+                dashArray: '',
+                fillOpacity: 0.9
+            });
+            layer.bringToFront();
+            updateInfo(layer.feature);
+        }
+
+        function resetHighlight(e) {
+            geojsonLayer.resetStyle(e.target);
+        }
+
+        function zoomToFeature(e) {
+            map.fitBounds(e.target.getBounds());
+        }
+
+        function updateInfo(feature) {
+            const fips = feature.properties.GEOID || feature.properties.GEO_ID?.slice(-5) || feature.id;
+            const data = countyData[fips];
+            if (data) {
+                document.getElementById('county-name').textContent = data.name + ' County';
+                document.getElementById('county-value').textContent = formatCurrency(data.value);
+                document.getElementById('county-details').innerHTML = `
+                    <span>Population:</span> ${formatNumber(data.pop)}<br>
+                    <span>Land Area:</span> ${formatNumber(data.landArea)} sq mi<br>
+                    <span>Value/sq mi:</span> ${formatCurrency(Math.round(data.value / data.landArea * data.pop / 1000))}<br>
+                    <span>YoY Change:</span> +${data.yoyChange}%<br>
+                    <span>FIPS Code:</span> ${fips}
+                `;
+            }
+        }
+
+        function onEachFeature(feature, layer) {
+            layer.on({
+                mouseover: highlightFeature,
+                mouseout: resetHighlight,
+                click: zoomToFeature
+            });
+        }
+
+        let geojsonLayer;
+
+        // Fetch US county GeoJSON and filter for Utah (state FIPS 49)
+        fetch('https://raw.githubusercontent.com/plotly/datasets/master/geojson-counties-fips.json')
+            .then(response => response.json())
+            .then(data => {
+                // Filter to Utah counties only (FIPS starts with "49")
+                const utahGeoJSON = {
+                    type: "FeatureCollection",
+                    features: data.features.filter(f => {
+                        const fips = f.properties.GEOID || f.properties.GEO_ID?.slice(-5) || f.id;
+                        return fips && fips.startsWith('49');
+                    })
+                };
+
+                geojsonLayer = L.geoJSON(utahGeoJSON, {
+                    style: style,
+                    onEachFeature: onEachFeature
+                }).addTo(map);
+
+                // Add county name labels
+                utahGeoJSON.features.forEach(feature => {
+                    const fips = feature.properties.GEOID || feature.properties.GEO_ID?.slice(-5) || feature.id;
+                    const data = countyData[fips];
+                    if (data) {
+                        const bounds = L.geoJSON(feature).getBounds();
+                        const center = bounds.getCenter();
+                        L.marker(center, {
+                            icon: L.divIcon({
+                                className: 'county-label',
+                                html: `<div style="
+                                    font-size: 10px;
+                                    font-weight: 600;
+                                    color: #333;
+                                    text-shadow: 1px 1px 2px white, -1px -1px 2px white, 1px -1px 2px white, -1px 1px 2px white;
+                                    white-space: nowrap;
+                                    text-align: center;
+                                    pointer-events: none;
+                                ">${data.name}<br><span style="font-size:9px;color:#555;">${formatCurrency(data.value)}</span></div>`,
+                                iconSize: [80, 30],
+                                iconAnchor: [40, 15]
+                            })
+                        }).addTo(map);
+                    }
+                });
+            })
+            .catch(err => {
+                console.error('Error loading GeoJSON:', err);
+                document.getElementById('county-name').textContent = 'Error loading map data';
+            });
+    </script>
+</body>
+</html>
